@@ -1,0 +1,374 @@
+{
+  "name": "AI Pulse",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        -352
+      ],
+      "id": "79d3f079-4e3a-4617-9b2e-a338d51ff51c",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        -368
+      ],
+      "id": "74ef145e-b99d-4d0d-84d0-211bece104df",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        -304
+      ],
+      "id": "1d5080cd-4040-4542-bc09-8144af95247e",
+      "name": "Loop Over Items",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import sqlite3\nimport hashlib\n\ndb_path = \"/data/ai-pulse/ai-pulse.db\"\n\nitems = _items\ninserted = 0\nskipped = 0\nsource_name = \"Unknown\"\n\nconn = sqlite3.connect(db_path)\ncursor = conn.cursor()\n\nfor item in items:\n    data = item['json'] if 'json' in item else item\n    source_name = str(data.get('source_name', 'Unknown'))\n    link = str(data.get('link') or data.get('guid') or '')\n\n    if not link:\n        skipped += 1\n        continue\n\n    url_hash = hashlib.sha256(link.encode()).hexdigest()\n    title = str(data.get('title') or 'Untitled')[:500]\n\n    content = str(\n        data.get('content:encoded')\n        or data.get('content')\n        or data.get('description')\n        or data.get('summary')\n        or ''\n    )[:5000]\n\n    pub_date = str(\n        data.get('pubDate')\n        or data.get('isoDate')\n        or data.get('published')\n        or ''\n    )\n\n    try:\n        cursor.execute(\"\"\"\n            INSERT OR IGNORE INTO articles (url_hash, title, url, source_type, source_name, raw_content, published_at)\n            VALUES (?, ?, ?, ?, ?, ?, ?)\n        \"\"\", (url_hash, title, link, 'rss', source_name, content, pub_date))\n\n        if cursor.rowcount > 0:\n            inserted += 1\n        else:\n            skipped += 1\n    except Exception as e:\n        skipped += 1\n\nconn.commit()\nconn.close()\n\nreturn [{\"json\": {\"source\": source_name, \"inserted\": inserted, \"skipped_or_duplicate\": skipped}}]"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -304
+      ],
+      "id": "66255b66-36d3-46f0-8740-93c3f5974a77",
+      "name": "Insert Articles into DB"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import sqlite3\n\ndb_path = \"/data/ai-pulse/ai-pulse.db\"\nconn = sqlite3.connect(db_path)\nconn.row_factory = sqlite3.Row\ncursor = conn.cursor()\n\ncursor.execute(\"SELECT id, name, url, noise_threshold FROM sources WHERE type = 'rss' AND is_active = 1\")\nrows = cursor.fetchall()\nconn.close()\n\nreturn [{\"json\": dict(row)} for row in rows]"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -304
+      ],
+      "id": "8276113b-5d2a-44a7-9d70-a3da1d866771",
+      "name": "Fetch RSS sources from DB"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import sqlite3\n\ndb_path = \"/data/ai-pulse/ai-pulse.db\"\nconn = sqlite3.connect(db_path)\nconn.row_factory = sqlite3.Row\ncursor = conn.cursor()\n\ncursor.execute(\"SELECT id, name, url, noise_threshold FROM sources WHERE type = 'reddit' AND is_active = 1\")\nrows = cursor.fetchall()\nconn.close()\n\nreturn [{\"json\": dict(row)} for row in rows]"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -16
+      ],
+      "id": "c1f1dd5e-87fb-415d-954d-ee02c39a1dd1",
+      "name": "Fetch Reddit Sources From DB"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AI-Pulse/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        -80
+      ],
+      "id": "0e79aa0a-5521-4cfb-a561-a1693022e11b",
+      "name": "Fetch Reddit JSON"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        -16
+      ],
+      "id": "a75123ec-02d0-40f1-af31-dd499ec4ca6d",
+      "name": "Loop Reddit Sources"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3acfdaaa-3106-4c6c-8c06-3e3a28a60011",
+              "name": "source_name",
+              "value": "={{ $('Loop Reddit Sources').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "67eec86d-4e4c-4ddf-a446-20e13eabc872",
+              "name": "noise_threshold",
+              "value": "={{ $('Loop Reddit Sources').item.json.noise_threshold }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        -80
+      ],
+      "id": "695eb7c3-c895-4ff2-be67-812ff3a6f896",
+      "name": "Add Reddit Source Info"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ff8f1c85-8c9c-4dbe-898c-899f8d219ec7",
+              "name": "source_name",
+              "value": "={{ $('Loop Over Items').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "3c6e0254-006e-4075-8d2b-43aaeeb081b9",
+              "name": "noise_threshold",
+              "value": "={{ $('Loop Over Items').item.json.noise_threshold }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        -368
+      ],
+      "id": "5a7e7c1e-4bf0-4ee9-bcdd-8d84f30cffe5",
+      "name": "Add RSS Source Info"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import sqlite3\nimport hashlib\n\ndb_path = \"/data/ai-pulse/ai-pulse.db\"\n\nitems = _items\ninserted = 0\nskipped = 0\nsource_name = \"Unknown\"\n\nconn = sqlite3.connect(db_path)\ncursor = conn.cursor()\n\nfor item in items:\n    data = item['json'] if 'json' in item else item\n    source_name = str(data.get('source_name', 'Unknown'))\n\n    children = []\n    try:\n        children = data.get('data', {}).get('children', [])\n    except:\n        pass\n\n    if not children:\n        skipped += 1\n        continue\n\n    for post in children:\n        post_data = post.get('data', {}) if 'data' in post else post\n\n        title = str(post_data.get('title', 'Untitled'))[:500]\n        link = str(post_data.get('url', ''))\n        permalink = \"https://www.reddit.com\" + str(post_data.get('permalink', ''))\n        selftext = str(post_data.get('selftext', ''))[:5000]\n        score = post_data.get('score', 0)\n        created_utc = post_data.get('created_utc', '')\n\n        if not link and not permalink:\n            skipped += 1\n            continue\n\n        url_to_hash = permalink if permalink else link\n        url_hash = hashlib.sha256(url_to_hash.encode()).hexdigest()\n\n        content = selftext if selftext else title\n\n        try:\n            cursor.execute(\"\"\"\n                INSERT OR IGNORE INTO articles (url_hash, title, url, source_type, source_name, raw_content, published_at)\n                VALUES (?, ?, ?, ?, ?, ?, ?)\n            \"\"\", (url_hash, title, permalink, 'reddit', source_name, content, str(created_utc)))\n\n            if cursor.rowcount > 0:\n                inserted += 1\n            else:\n                skipped += 1\n        except:\n            skipped += 1\n\nconn.commit()\nconn.close()\n\nreturn [{\"json\": {\"source\": source_name, \"inserted\": inserted, \"skipped_or_duplicate\": skipped}}]"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -16
+      ],
+      "id": "5865a9b2-15f2-4f39-9bf5-460a20d271ed",
+      "name": "Code in Python"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        48
+      ],
+      "id": "8024ace1-ecce-4dc9-b0bc-4549ebeb8c63",
+      "name": "When clicking ‘Execute workflow’"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch RSS sources from DB",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Reddit Sources From DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Add RSS Source Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Articles into DB": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RSS sources from DB": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Reddit Sources From DB": {
+      "main": [
+        [
+          {
+            "node": "Loop Reddit Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Reddit JSON": {
+      "main": [
+        [
+          {
+            "node": "Add Reddit Source Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Reddit Sources": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fetch Reddit JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Reddit Source Info": {
+      "main": [
+        [
+          {
+            "node": "Code in Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add RSS Source Info": {
+      "main": [
+        [
+          {
+            "node": "Insert Articles into DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in Python": {
+      "main": [
+        [
+          {
+            "node": "Loop Reddit Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Fetch RSS sources from DB",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Reddit Sources From DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "96d44a7c-f3d5-4b61-bfbb-a0e0c3b4676f",
+  "meta": {
+    "instanceId": "b0628ecc64936870a07882a00062163ccda037dfdbec76167eda5ff455e17c0a"
+  },
+  "id": "p0IcIhtHdAYwPyCY",
+  "tags": []
+}

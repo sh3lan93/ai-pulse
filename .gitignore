@@ -1,0 +1,7 @@
+.env
+data/*.db
+data/*.db-shm
+data/*.db-wal
+node_modules/
+.superpowers/
+CLAUDE.md
