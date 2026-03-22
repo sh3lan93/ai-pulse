@@ -195,9 +195,13 @@ const newSource = ref({
 
 async function addSource() {
   if (!newSource.value.name || !newSource.value.url) return
-  await sourcesStore.createSource({ ...newSource.value })
-  showAddForm.value = false
-  newSource.value = { name: '', type: 'rss', url: '', noise_threshold: 60 }
+  try {
+    await sourcesStore.createSource({ ...newSource.value })
+    showAddForm.value = false
+    newSource.value = { name: '', type: 'rss', url: '', noise_threshold: 60 }
+  } catch {
+    // Toast already shown by store — keep form open for retry
+  }
 }
 
 async function updateThreshold(id, value) {
