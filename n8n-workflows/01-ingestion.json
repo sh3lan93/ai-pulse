@@ -32,7 +32,8 @@
         -368
       ],
       "id": "74ef145e-b99d-4d0d-84d0-211bece104df",
-      "name": "RSS Read"
+      "name": "RSS Read",
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -111,7 +112,8 @@
         -80
       ],
       "id": "0e79aa0a-5521-4cfb-a561-a1693022e11b",
-      "name": "Fetch Reddit JSON"
+      "name": "Fetch Reddit JSON",
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
