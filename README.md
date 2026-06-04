@@ -2,7 +2,18 @@
 
 AI Pulse is a personal, locally-hosted AI trends intelligence tool designed primarily for Software Engineers. It acts as an automated news feed pipeline, aggregating content from various sources (RSS feeds, Reddit, GitHub), scoring relevance with a local LLM, and summarizing findings in an intuitive, information-dense dashboard.
 
-For an overview of how the different components fit together, please see the [Architecture Diagram](architecture-diagram.md).
+## System Architecture
+
+```mermaid
+flowchart LR
+    Sources["📡 Sources<br/>(RSS, Reddit, GitHub)"] --> Ingest["⚙️ n8n Pipeline"]
+    Ollama["🤖 Local LLMs (Ollama)<br/>(Mistral & Llama 3)"] <--> Ingest
+    Ingest --> DB[("🗄️ SQLite Database")]
+    DB <--> API["🔌 Express.js API"]
+    API <--> UI["🖥️ Vue 3 Dashboard"]
+```
+
+For a more detailed breakdown of the pipelines, filtering steps, and database schema, see [architecture-diagram.md](architecture-diagram.md).
 
 ## Prerequisites
 
